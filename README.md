@@ -62,30 +62,40 @@ Forward（Rex 的前身）的模块规范是 `WidgetMetadata` 全局对象 + 顶
 
 ## 数据源
 
-22 个采集站（2026-12-24 实测可用），两版共用的源在模块文件顶部的 `SOURCES`：
+53 个采集站（2026-12-24 实测可用），两版共用的源在模块文件顶部的 `SOURCES`：
 
-```
-巨量 api.juliang.live                暴风 app.bfzyapi.com            非凡 api.ffzyapi.com
-长长 api.changzhang.tv               电影天堂 api.dyttcj.com          光速 api.guangsuapi.com
-新蓝 api.xinlangapi.com              豪华 hhzyapi.com                金鹰 jinyingzy.com
-极速 jszyapi.com                     红牛 www.hongniuzy2.com          速播 subocaiji.com
-虎牙 www.huyaapi.com                 量子 cj.lziapi.com               大峥 cdn.dzzyapi.com
-如意 cj.rycjapi.com                  百度 api.apibdzy.com             360  360zy.com
-乐丹 lovedan.net                     风启 fqzy.me                     麦田 www.mdzyapi.com
-爱看 ikunzyapi.com
-```
+**原有 22 个**：巨量、暴风、非凡、长长、电影天堂、光速、新蓝、豪华、金鹰、极速、红牛、速播、虎牙、量子、大峥、如意、百度、360、乐丹、风启、麦田、爱看
 
-这些接口本身来自公开的采集站清单（参考了
-[`WDXwang/maccms-source-checker`](https://github.com/WDXwang/maccms-source-checker)
-每天自动收集并验证的结果，以及社区里流传的苹果 CMS 采集源汇总），
-再由本项目逐个实测、去重挑出来。
+**新增 32 个**（按片库指纹去重后的备用域名 / 新片库）：
+
+| 片库 | 新增域名 |
+|---|---|
+| 爱奇艺（新） | iqiyizyapi.com、www.iqiyizyapi.com、www.iqiyizy.com |
+| 木子（新） | mujiziyuan00.com、mujiziyuan.com、mujiziyuan01.com |
+| YH（新） | yhzy.cc |
+| 5o5k（新） | www.5o5k.com |
+| 暴风 备用 | bfzyapi.com、bfzy2.tv、bfzy1.tv、apibfzy.com、bfzy.tv |
+| 360 备用 | www.360zy.com、360zy.tv、360zy2.com、360zy5.com、360zyzz.com |
+| 爱看 备用 | ikunzy.vip、ikunzy.xyz、www.ikunzy.com、www.ikunzy.org |
+| 虎牙 备用 | huyazy.com、huyazy.net |
+| 麦田 备用 | www.moduzy.com、caiji.moduapi.cc、moduzy.com |
+| 红牛 备用 | www.hongniuzy3.com、hongniuzy2.com |
+| 金鹰 备用 | jyzyapi.com |
+| 如意 备用 | cj.rytvapi.com |
+
+这些接口来自多个公开渠道：`WDXwang/maccms-source-checker` 的每日验证结果、
+`greatyingzi/cms-source-health` 的候选源、GitHub 代码搜索里的 TVBox 配置
+（`provide/vod` 关键词，100+ 仓库），以及社区流传的采集源汇总。
+全部逐个实测（`ac=videolist&wd=庆余年` 能返回 JSON、标题命中、`vod_play_url` 有 m3u8、
+且 m3u8 直链 HTTP 200 且正文含 `#EXTM3U`）后才收进 `SOURCES`。
 
 ## 已知边界
 
 - 采集站是公开站点，跑路、换域名、限速是常态；失效的源会被跳过，不影响其它源。
 - 采集站的片库以主流影视为主，冷门片 / 无源片可能搜不到，这是 PC 端采集站的常态。
-- 同一片库有很多换域名的镜像，源清单没必要堆太多；按片库聚类后独立片库大约 25 家。
-- 采集站接口没在 router / 本地缓存，全靠模块发异步请求；单次 22 个并发请求，超时 10s。
+- 同一片库有很多换域名的镜像，所以新增里大部分是主域名的备用域名；独立片库大约 30 家。
+- 采集站接口没在 router / 本地缓存，全靠模块发异步请求；单次 53 个并发请求，单个超时 4s。
+  本地实测（庆余年 S2E1）：loadResource ~4.4s 返回 7–8 条 m3u8 线路；search ~4.4s 返回 33 条。
 
 ## 开发 / 自测
 
