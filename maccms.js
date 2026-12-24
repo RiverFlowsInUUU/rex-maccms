@@ -1,7 +1,7 @@
 var WidgetMetadata = {
   id: "com.riverflows.rex.maccms",
   title: "影视采集站 · 直连",
-  version: "1.3.1",
+  version: "1.3.2",
   requiredVersion: "0.0.1",
   description: "用苹果CMS采集站接口给影片详情页提供播放资源；安装后在 TMDB 影片详情的「影视资源」里出现",
   author: "RiverFlowsInUUU",
@@ -197,6 +197,41 @@ async function findInSource(src, keyword, want, type, episode, season) {
 }
 
 
+// 搜索结果 link 不依赖容易丢精度的数字 id，用「源下标 + 编码后的片名 + 年份」：
+//   maccms:<srcIdx>:<encodeURIComponent(vod_name)>:<year 或 0>   分集 id 再追加 #<线路>#<分集>
+function parseLink(link) {
+  var base = String(link || "").split("#")[0];
+  if (base.indexOf("maccms:") !== 0) return null;
+  var parts = base.slice(7).split(":");
+  if (parts.length < 2) return null;
+  var idx = Number(parts[0]);
+  var src = SOURCES[idx];
+  if (!src) return null;
+  var name = parts[1];
+  try { name = decodeURIComponent(parts[1]); } catch (e) {}
+  var year = parts[2] && /^\d{4}$/.test(parts[2]) ? parts[2] : "";
+  return { idx: idx, src: src, name: name, year: year };
+}
+
+// 按片名在指定采集站再查一次（返回带 vod_play_url 的条目）
+async function findVodByName(src, name, year) {
+  var url = src.base + (src.base.indexOf("?") >= 0 ? "&" : "?") + "ac=videolist&wd=" + encodeURIComponent(name);
+  var data = await fetchCms(url);
+  var list = (data && data.list) || [];
+  var best = null, bestScore = -1;
+  for (var i = 0; i < list.length; i++) {
+    var v = list[i];
+    if (!v || !v.vod_name) continue;
+    if (isBadEntry(v)) continue;
+    var sc = matchTitle(v.vod_name, name);
+    if (sc <= 0) continue;
+    if (year && String(v.vod_year || "") === String(year)) sc += 1;
+    if (v.vod_play_url) sc += 0.5;
+    if (sc > bestScore) { best = v; bestScore = sc; }
+  }
+  return best;
+}
+
 // 把一条 采集站 line+episode 做成资源对象
 function buildResource(src, line, ep, vodName) {
   var from = String(line.from || "");
@@ -210,33 +245,32 @@ function buildResource(src, line, ep, vodName) {
   };
 }
 
-// 用 maccms:<srcIdx>:<vodId>[:<lineIdx>:<epIdx>] 这样的 link 直接解析资源
-async function resourcesFromLink(link, episode, type) {
-  var lm = /^maccms:(\d+):(\d+)(?::(\d+):(\d+))?$/.exec(String(link || ""));
-  if (!lm) return null;
-  var src = SOURCES[Number(lm[1])];
-  if (!src) return null;
-  var url = src.base + (src.base.indexOf("?") >= 0 ? "&" : "?") + "ac=detail&ids=" + encodeURIComponent(lm[2]);
-  var data = await fetchCms(url);
-  var vod = ((data && data.list) || [])[0];
-  if (!vod) return [];
-  var lines = parsePlayLines(vod);
-  var m3u8Lines = lines.filter(function (l) {
+function m3u8OnlyLines(lines) {
+  var m3 = lines.filter(function (l) {
     return l.episodes.some(function (e) { return /\.m3u8/i.test(e.url); });
   });
-  if (m3u8Lines.length) lines = m3u8Lines;
+  return m3.length ? m3 : lines;
+}
 
+// 从我们的 link 直接得到播放资源（Forward/Rex 从搜索结果点进来时会带这个 link）
+async function resourcesFromLink(link, episode, type) {
+  var p = parseLink(link);
+  if (!p) return null;
+  var vod = await findVodByName(p.src, p.name, p.year);
+  if (!vod) return [];
+  var lines = m3u8OnlyLines(parsePlayLines(vod));
+  var hash = String(link || "").split("#");
+  var onlyLi = hash.length >= 3 ? Number(hash[1]) : -1;
+  var onlyEi = hash.length >= 3 ? Number(hash[2]) : -1;
   var out = [];
-  var onlyLi = lm[3] !== undefined ? Number(lm[3]) : -1;
-  var onlyEi = lm[4] !== undefined ? Number(lm[4]) : -1;
   for (var li = 0; li < lines.length; li++) {
     if (onlyLi >= 0 && li !== onlyLi) continue;
     var eps = lines[li].episodes;
     if (onlyEi >= 0) {
-      if (eps[onlyEi]) out.push(buildResource(src, lines[li], eps[onlyEi], vod.vod_name));
+      if (eps[onlyEi]) out.push(buildResource(p.src, lines[li], eps[onlyEi], vod.vod_name));
     } else {
       var ep = pickEpisode(lines[li], episode || 0, type === "movie");
-      if (ep) out.push(buildResource(src, lines[li], ep, vod.vod_name));
+      if (ep) out.push(buildResource(p.src, lines[li], ep, vod.vod_name));
     }
   }
   return out;
@@ -244,18 +278,20 @@ async function resourcesFromLink(link, episode, type) {
 
 async function loadResource(params) {
   params = params || {};
-  // Forward / Rex 从我们自己的搜索结果点进来时，会带 maccms:<src>:<vod>[:<line>:<ep>] 的 link
   var linkRes = await resourcesFromLink(params.link, Number(params.episode || 0) || 0, String(params.type || "movie")).catch(function () { return null; });
   if (linkRes && linkRes.length) return linkRes;
 
-  var name = String(params.seriesName || "").trim();
-  var season = Number(params.season || 0);
-  var episode = Number(params.episode || 0);
-  var type = params.type || "movie";
-  if (!name) name = String(params.title || "").trim();
+  // --- 下面是 TMDB 等外部条目：用片名去 22 个采集站匹配 ---
+  var typeRaw = String(params.type || params.mediaType || "movie").toLowerCase();
+  var type = (typeRaw.indexOf("tv") === 0 || typeRaw === "series" || typeRaw === "show") ? "tv" : "movie";
+  var name = String(params.seriesName || params.title || params.name || "").trim();
+  if (!name && params.episodeName) {
+    name = String(params.episodeName).replace(/第\s*[0-9一二三四五六七八九十百]+\s*[集话期回]/, "").trim();
+  }
+  var season = Number(params.season || 0) || 0;
+  var episode = Number(params.episode || 0) || 0;
   if (!name) return [];
 
-  // 剧集多季时先带季数搜一次，没命中再退回裸片名
   var keywords = [name];
   if (type === "tv" && season > 1) keywords.unshift(name + " 第" + season + "季");
 
@@ -275,7 +311,6 @@ async function loadResource(params) {
     if (results.length) break;
   }
 
-  // 去重（同一 url 只留一条）
   var seen = {};
   var out = [];
   for (var i2 = 0; i2 < results.length; i2++) {
@@ -284,7 +319,11 @@ async function loadResource(params) {
     out.push(results[i2]);
     if (out.length >= 20) break;
   }
-  if (!out.length) throw new Error("采集站里没找到「" + name + "」");
+  if (!out.length) {
+    console.log("采集站里没找到「" + name + "」");
+    if (!true) return out;
+    throw new Error("采集站里没找到「" + name + "」");
+  }
   return out;
 }
 
@@ -306,7 +345,7 @@ async function search(params) {
       var out = [];
       for (var i = 0; i < list.length; i++) {
         var v = list[i];
-        if (!v || !v.vod_id) continue;
+        if (!v || !v.vod_name) continue;
         if (isBadEntry(v)) continue;
         out.push({ idx: idx, v: v });
       }
@@ -324,7 +363,7 @@ async function search(params) {
       var key = normTitle(v.vod_name) + "|" + String(v.vod_year || "");
       if (seen[key]) continue;
       seen[key] = 1;
-      var link = "maccms:" + arr[b].idx + ":" + String(v.vod_id);
+      var link = "maccms:" + arr[b].idx + ":" + encodeURIComponent(String(v.vod_name || "")) + ":" + (v.vod_year ? String(v.vod_year) : "0");
       var sub = [String(v.type_name || ""), String(v.vod_remarks || "")].filter(Boolean).join(" · ");
       var item = { id: link, type: "url", title: String(v.vod_name || ""), link: link };
       if (sub) item.subtitle = sub;
@@ -340,24 +379,14 @@ async function search(params) {
   return items;
 }
 
-// 搜索结果的详情：按 link 里的 源下标+vod_id 拉详情，列分集
+// 搜索结果的详情：按 link 里的 源+片名+年份 再查一次，列出分集
 async function loadDetail(link) {
-  var m = /^maccms:(\d+):(\d+)$/.exec(String(link || ""));
-  if (!m) throw new Error("无法识别的采集站链接");
-  var src = SOURCES[Number(m[1])];
-  if (!src) throw new Error("采集站不存在");
-  var url = src.base + (src.base.indexOf("?") >= 0 ? "&" : "?") + "ac=detail&ids=" + encodeURIComponent(m[2]);
-  var data = await fetchCms(url);
-  var list = (data && data.list) || [];
-  var vod = list[0];
-  if (!vod) throw new Error("采集站没有返回详情");
+  var p = parseLink(link);
+  if (!p) throw new Error("无法识别的采集站链接");
+  var vod = await findVodByName(p.src, p.name, p.year);
+  if (!vod) throw new Error("采集站没找到「" + p.name + "」");
 
-  var lines = parsePlayLines(vod);
-  var m3u8Lines = lines.filter(function (l) {
-    return l.episodes.some(function (e) { return /\.m3u8/i.test(e.url); });
-  });
-  if (m3u8Lines.length) lines = m3u8Lines;
-
+  var lines = m3u8OnlyLines(parsePlayLines(vod));
   var eps = [];
   for (var li = 0; li < lines.length; li++) {
     var from = String(lines[li].from || "");
@@ -366,12 +395,13 @@ async function loadDetail(link) {
       var ep = lines[li].episodes[ei];
       var label = ep.label || ("第" + (ei + 1) + "集");
       eps.push({
-        id: link + ":" + li + ":" + ei,
+        id: link + "#" + li + "#" + ei,
         type: "url",
         title: (isM3u8 ? "" : from + " · ") + label,
         episode: ep.num || (ei + 1),
         videoUrl: ep.url,
-        customHeaders: isM3u8 ? { "User-Agent": UA } : { "User-Agent": UA, Referer: src.base.replace(/\/api\.php.*$/, "/") }
+        playerType: "system",
+        customHeaders: isM3u8 ? { "User-Agent": UA } : { "User-Agent": UA, Referer: p.src.base.replace(/\/api\.php.*$/, "/") }
       });
       if (eps.length >= 300) break;
     }
