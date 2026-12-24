@@ -1,10 +1,10 @@
-/* 调试 1.12.0：换 UA 试巨量接口，看是不是 UA 被那边挡了 */
+/* 调试 1.13.0：把 Forward 发出去的中文 params 交给 httpbin 回显，看它到底编成了什么 */
 WidgetMetadata = {
   id: "com.riverflows.forward.debug",
-  title: "调试：换 UA 试",
-  version: "1.12.0",
+  title: "调试：httpbin 回显",
+  version: "1.13.0",
   requiredVersion: "0.0.1",
-  description: "调试模块：用几种 UA 各查一次巨量接口，看哪种能拿到 list",
+  description: "调试模块：请求 httpbin.org/get 回显 Forward 实际发出的 URL 参数",
   author: "RiverFlowsInUUU",
   site: "https://github.com/RiverFlowsInUUU/rex-maccms",
   modules: [
@@ -12,26 +12,20 @@ WidgetMetadata = {
   ]
 };
 
-var BASE = "https://api.juliang.live/api/provide/vod";
-
 async function loadResource(params) {
   var kw = String((params && params.seriesName) || "琅琊榜");
-  var uas = [
-    ["iphone-safari", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1"],
-    ["okhttp", "okhttp/4.9.3"],
-    ["desktop-chrome-win", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"],
-    ["curl", "curl/8.4.0"]
-  ];
   var out = [];
-  for (var i = 0; i < uas.length; i++) {
-    try {
-      var r = await Widget.http.get(BASE, { headers: { "User-Agent": uas[i][1] }, timeout: 8000, params: { ac: "videolist", wd: kw } });
-      var d = r && r.data;
-      var n = d && typeof d === "object" ? ((d.list || []).length) : -2;
-      out.push({ name: uas[i][0] + ": list=" + n, description: "u" + i, url: "https://example.com/u?" + i, playerType: "system" });
-    } catch (e) {
-      out.push({ name: uas[i][0] + " ERR " + String((e && e.message) || e).slice(0, 40), description: "u" + i, url: "https://example.com/u?" + i + "e", playerType: "system" });
-    }
+  try {
+    var r = await Widget.http.get("https://httpbin.org/get", { headers: { "User-Agent": "ForwardDebug/1" }, timeout: 10000, params: { ac: "videolist", wd: kw } });
+    var d = r && r.data;
+    var url = d && d.url ? String(d.url) : "(no url)";
+    var args = d && d.args ? JSON.stringify(d.args) : "(no args)";
+    out.push({ name: "URL: " + url.slice(0, 220), description: "U", url: "https://example.com/z?1", playerType: "system" });
+    out.push({ name: "args: " + args.slice(0, 120), description: "A", url: "https://example.com/z?2", playerType: "system" });
+    var h = d && d.headers ? d.headers : {};
+    out.push({ name: "headers: " + JSON.stringify(h).slice(0, 200), description: "H", url: "https://example.com/z?3", playerType: "system" });
+  } catch (e) {
+    out.push({ name: "ERR " + String((e && e.message) || e).slice(0, 160), description: "E", url: "https://example.com/z?e", playerType: "system" });
   }
   return out;
 }
