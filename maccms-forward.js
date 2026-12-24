@@ -6,7 +6,7 @@
 WidgetMetadata = {
   id: "com.riverflows.forward.maccms",
   title: "影视采集站 · 直连",
-  version: "1.2.1",
+  version: "1.2.2",
   requiredVersion: "0.0.1",
   description: "用苹果CMS采集站接口给影片详情页提供播放资源；安装后在影片详情的「影视资源」里出现",
   author: "RiverFlowsInUUU",
@@ -73,7 +73,7 @@ function seasonOf(vodName) {
   return m ? cnNum(m[1]) : 0;
 }
 
-var BAD_CAT = /(短剧|爽文|听书|有声|小说|音乐|MV|直播|福利|伦理|理论|情色|写真|成人|无码|有码|偷拍|巨乳|做爱|萝莉)/i;
+var BAD_CAT = /(短剧|爽文|听书|有声|小说|音乐|MV|直播|福利|伦理|理论|情色|写真|成人|无码|有码|偷拍|巨乳|做爱|萝莉|解说|影评|预告|花絮|速看|一口气|拉片|混剪|片段|盘点|拆解|剧情解析)/i;
 
 function isBadEntry(vod) {
   return BAD_CAT.test(String(vod.type_name || "")) || BAD_CAT.test(String(vod.vod_name || ""));
