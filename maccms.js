@@ -1,7 +1,7 @@
 var WidgetMetadata = {
   id: "com.riverflows.rex.maccms",
   title: "影视采集站 · 直连",
-  version: "1.2.1",
+  version: "1.3.0",
   requiredVersion: "0.0.1",
   description: "用苹果CMS采集站接口给影片详情页提供播放资源；安装后在 TMDB 影片详情的「影视资源」里出现",
   author: "RiverFlowsInUUU",
@@ -12,7 +12,13 @@ var WidgetMetadata = {
       functionName: "loadResource",
       type: "stream"
     }
-  ]
+  ],
+  search: {
+    id: "search",
+    title: "搜索采集站",
+    functionName: "search",
+    params: [{ name: "page", title: "页码", type: "page" }]
+  }
 };
 
 // 苹果CMS v10 采集站接口（2026-12-24 实测能返回结果、且有片可查的）
@@ -133,6 +139,20 @@ function sourceFor(base) {
   return { base: base, headers: { "User-Agent": UA } };
 }
 
+async function fetchCms(url) {
+  var r = await Widget.http.request({
+    url: url,
+    method: "GET",
+    headers: { "User-Agent": UA },
+    timeout: 10
+  });
+  var data = r && r.data !== undefined ? r.data : r;
+  if (typeof data === "string") {
+    try { data = JSON.parse(data); } catch (e) { return null; }
+  }
+  return data;
+}
+
 async function findInSource(src, keyword, want, type, episode, season) {
   var url = src.base + (src.base.indexOf("?") >= 0 ? "&" : "?") + "ac=videolist&wd=" + encodeURIComponent(keyword);
   var r = await Widget.http.request({
@@ -215,5 +235,103 @@ async function loadResource(params) {
     if (out.length >= 20) break;
   }
   if (!out.length) throw new Error("采集站里没找到「" + name + "」");
+  return out;
+}
+
+function stripHtml(s) {
+  return String(s || "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
+// 搜索：22 个采集站按关键词查，同名片（同名+同年）去重
+async function search(params) {
+  params = params || {};
+  var keyword = String(params.keyword || params.query || params.title || "").trim();
+  if (!keyword) return [];
+  var page = Math.max(1, Number(params.page || 1) || 1);
+
+  var pending = SOURCES.map(function (src, idx) {
+    var url = src.base + (src.base.indexOf("?") >= 0 ? "&" : "?") + "ac=videolist&wd=" + encodeURIComponent(keyword) + "&pg=" + page;
+    return fetchCms(url).catch(function () { return null; }).then(function (data) {
+      var list = (data && data.list) || [];
+      var out = [];
+      for (var i = 0; i < list.length; i++) {
+        var v = list[i];
+        if (!v || !v.vod_id) continue;
+        if (isBadEntry(v)) continue;
+        out.push({ idx: idx, v: v });
+      }
+      return out;
+    });
+  });
+
+  var settled = await Promise.all(pending);
+  var seen = {};
+  var items = [];
+  for (var a = 0; a < settled.length; a++) {
+    var arr = settled[a] || [];
+    for (var b = 0; b < arr.length; b++) {
+      var v = arr[b].v;
+      var key = normTitle(v.vod_name) + "|" + String(v.vod_year || "");
+      if (seen[key]) continue;
+      seen[key] = 1;
+      var link = "maccms:" + arr[b].idx + ":" + String(v.vod_id);
+      var sub = [String(v.type_name || ""), String(v.vod_remarks || "")].filter(Boolean).join(" · ");
+      var item = { id: link, type: "url", title: String(v.vod_name || ""), link: link };
+      if (sub) item.subtitle = sub;
+      if (v.vod_pic) item.posterPath = String(v.vod_pic);
+      if (v.vod_year) item.releaseDate = String(v.vod_year) + "-01-01";
+      var desc = stripHtml(v.vod_blurb || v.vod_content || "").slice(0, 120);
+      if (desc) item.description = desc;
+      items.push(item);
+      if (items.length >= 40) break;
+    }
+    if (items.length >= 40) break;
+  }
+  return items;
+}
+
+// 搜索结果的详情：按 link 里的 源下标+vod_id 拉详情，列分集
+async function loadDetail(link) {
+  var m = /^maccms:(\d+):(\d+)$/.exec(String(link || ""));
+  if (!m) throw new Error("无法识别的采集站链接");
+  var src = SOURCES[Number(m[1])];
+  if (!src) throw new Error("采集站不存在");
+  var url = src.base + (src.base.indexOf("?") >= 0 ? "&" : "?") + "ac=detail&ids=" + encodeURIComponent(m[2]);
+  var data = await fetchCms(url);
+  var list = (data && data.list) || [];
+  var vod = list[0];
+  if (!vod) throw new Error("采集站没有返回详情");
+
+  var lines = parsePlayLines(vod);
+  var m3u8Lines = lines.filter(function (l) {
+    return l.episodes.some(function (e) { return /\.m3u8/i.test(e.url); });
+  });
+  if (m3u8Lines.length) lines = m3u8Lines;
+
+  var eps = [];
+  for (var li = 0; li < lines.length; li++) {
+    var from = String(lines[li].from || "");
+    var isM3u8 = from.indexOf("m3u8") >= 0;
+    for (var ei = 0; ei < lines[li].episodes.length; ei++) {
+      var ep = lines[li].episodes[ei];
+      var label = ep.label || ("第" + (ei + 1) + "集");
+      eps.push({
+        id: link + ":" + li + ":" + ei,
+        type: "url",
+        title: (isM3u8 ? "" : from + " · ") + label,
+        episode: ep.num || (ei + 1),
+        videoUrl: ep.url,
+        customHeaders: isM3u8 ? { "User-Agent": UA } : { "User-Agent": UA, Referer: src.base.replace(/\/api\.php.*$/, "/") }
+      });
+      if (eps.length >= 300) break;
+    }
+    if (eps.length >= 300) break;
+  }
+
+  var out = { id: link, type: "url", link: link, title: String(vod.vod_name || ""), episodeItems: eps };
+  var desc = stripHtml(vod.vod_content || vod.vod_blurb || "").slice(0, 300);
+  if (desc) out.description = desc;
+  if (vod.vod_pic) out.posterPath = String(vod.vod_pic);
+  if (vod.vod_year) out.releaseDate = String(vod.vod_year) + "-01-01";
   return out;
 }

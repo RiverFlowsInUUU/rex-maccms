@@ -47,7 +47,11 @@ Forward（Rex 的前身）的模块规范是 `WidgetMetadata` 全局对象 + 顶
 - 找不到片时：Forward 版返回空数组 `[]`；Rex 版抛 `Error`。
 - 其余（`SOURCES`、片名匹配、季/集选择、类目过滤、`customHeaders`、`playerType: "system"`）两边完全一致。
 
-### 参数（Forward 的 stream 模块会自动带上）
+### 搜索
+
+模块还注册了顶层 `search` 入口：在 Rex / Forward 的搜索框里直接输入片名（比如 琅琊榜），会并发查 22 个采集站、同名片去重后在搜索结果里列出；点进结果会调用 `loadDetail` 拉出各线路的分集，点分集即可播放。
+
+## 参数（Forward 的 stream 模块会自动带上）
 
 | 参数 | 用途 |
 |---|---|
