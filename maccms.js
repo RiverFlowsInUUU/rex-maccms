@@ -1,7 +1,7 @@
 var WidgetMetadata = {
   id: "com.riverflows.rex.maccms",
   title: "影视采集站 · 直连",
-  version: "1.3.6",
+  version: "1.4.0",
   requiredVersion: "0.0.1",
   description: "用苹果CMS采集站接口给影片详情页提供播放资源；安装后在 TMDB 影片详情的「影视资源」里出现",
   author: "RiverFlowsInUUU",
@@ -44,7 +44,38 @@ var SOURCES = [
   { name: "乐丹", base: "https://lovedan.net/api.php/provide/vod" },
   { name: "风启", base: "https://fqzy.me/api.php/provide/vod" },
   { name: "麦田", base: "https://www.mdzyapi.com/api.php/provide/vod" },
-  { name: "爱看", base: "https://ikunzyapi.com/api.php/provide/vod" }
+  { name: "爱看", base: "https://ikunzyapi.com/api.php/provide/vod" },
+  { name: "爱奇艺", base: "https://iqiyizyapi.com/api.php/provide/vod" },
+  { name: "木子", base: "https://mujiziyuan00.com/api.php/provide/vod" },
+  { name: "YH", base: "https://yhzy.cc/api.php/provide/vod" },
+  { name: "5o5k", base: "https://www.5o5k.com/api.php/provide/vod" },
+  { name: "爱奇艺2", base: "https://www.iqiyizyapi.com/api.php/provide/vod" },
+  { name: "爱奇艺3", base: "https://www.iqiyizy.com/api.php/provide/vod" },
+  { name: "木子2", base: "https://mujiziyuan.com/api.php/provide/vod" },
+  { name: "木子3", base: "https://mujiziyuan01.com/api.php/provide/vod" },
+  { name: "暴风2", base: "https://bfzyapi.com/api.php/provide/vod" },
+  { name: "暴风3", base: "https://bfzy2.tv/api.php/provide/vod" },
+  { name: "暴风4", base: "http://bfzy1.tv/api.php/provide/vod" },
+  { name: "暴风5", base: "https://apibfzy.com/api.php/provide/vod" },
+  { name: "暴风6", base: "http://bfzy.tv/api.php/provide/vod" },
+  { name: "360b", base: "https://www.360zy.com/api.php/provide/vod" },
+  { name: "360c", base: "https://360zy.tv/api.php/provide/vod" },
+  { name: "360d", base: "https://360zy2.com/api.php/provide/vod" },
+  { name: "360e", base: "https://360zy5.com/api.php/provide/vod" },
+  { name: "360f", base: "https://360zyzz.com/api.php/provide/vod" },
+  { name: "爱看2", base: "https://ikunzy.vip/api.php/provide/vod" },
+  { name: "爱看3", base: "https://ikunzy.xyz/api.php/provide/vod" },
+  { name: "爱看4", base: "https://www.ikunzy.com/api.php/provide/vod" },
+  { name: "爱看5", base: "https://www.ikunzy.org/api.php/provide/vod" },
+  { name: "虎牙2", base: "https://huyazy.com/api.php/provide/vod" },
+  { name: "虎牙3", base: "https://huyazy.net/api.php/provide/vod" },
+  { name: "麦田2", base: "https://www.moduzy.com/api.php/provide/vod" },
+  { name: "麦田3", base: "https://caiji.moduapi.cc/api.php/provide/vod" },
+  { name: "麦田4", base: "https://moduzy.com/api.php/provide/vod" },
+  { name: "红牛2", base: "https://www.hongniuzy3.com/api.php/provide/vod" },
+  { name: "红牛3", base: "http://hongniuzy2.com/api.php/provide/vod" },
+  { name: "金鹰2", base: "https://jyzyapi.com/api.php/provide/vod" },
+  { name: "如意2", base: "https://cj.rytvapi.com/api.php/provide/vod/from/rym3u8" }
 ];
 
 var UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
@@ -295,7 +326,7 @@ async function loadResource(params) {
   var linkRes = await resourcesFromLink(params.link, Number(params.episode || 0) || 0, String(params.type || "movie")).catch(function () { return null; });
   if (linkRes && linkRes.length) return linkRes;
 
-  // --- 下面是 TMDB 等外部条目：用片名去 22 个采集站匹配 ---
+  // --- 下面是 TMDB 等外部条目：用片名去 53 个采集站匹配 ---
   var typeRaw = String(params.type || params.mediaType || "movie").toLowerCase();
   var type = (typeRaw.indexOf("tv") === 0 || typeRaw === "series" || typeRaw === "show") ? "tv" : "movie";
   var name = String(params.seriesName || params.title || params.name || "").trim();
@@ -346,7 +377,7 @@ function stripHtml(s) {
   return String(s || "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 }
 
-// 搜索：22 个采集站按关键词查，同名片（同名+同年）去重
+// 搜索：53 个采集站按关键词查，同名片（同名+同年）去重
 async function search(params) {
   params = params || {};
   var keyword = String(params.keyword || params.query || params.title || "").trim();
