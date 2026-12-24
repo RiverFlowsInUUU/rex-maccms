@@ -6,7 +6,7 @@
 WidgetMetadata = {
   id: "com.riverflows.forward.maccms",
   title: "影视采集站 · 直连",
-  version: "1.3.2",
+  version: "1.3.3",
   requiredVersion: "0.0.1",
   description: "用苹果CMS采集站接口给影片详情页提供播放资源；安装后在影片详情的「影视资源」里出现",
   author: "RiverFlowsInUUU",
@@ -150,11 +150,13 @@ function sourceFor(base) {
 }
 
 // Forward 规范：Widget.http.get(url, options)；response.data 可能是对象或字符串；timeout 单位毫秒
-async function fetchCmsJson(url, headers) {
-  var r = await Widget.http.get(url, {
+async function fetchCmsJson(url, headers, params) {
+  var opts = {
     headers: headers || { "User-Agent": UA },
     timeout: 10000
-  });
+  };
+  if (params) opts.params = params; // Forward 的 Widget.http.get 自己会做 URL 编码；手动 encode 会被编两次 → 中文搜不到
+  var r = await Widget.http.get(url, opts);
   var data = r && r.data !== undefined ? r.data : r;
   if (typeof data === "string") {
     // vod_id 这类长 id 超过 JS 安全整数，直接 JSON.parse 会被四舍五入；先给 16 位以上的整数加引号
@@ -169,8 +171,7 @@ function fetchCms(url) {
 }
 
 async function findInSource(src, keyword, want, type, episode, season) {
-  var url = src.base + (src.base.indexOf("?") >= 0 ? "&" : "?") + "ac=videolist&wd=" + encodeURIComponent(keyword);
-  var data = await fetchCmsJson(url, src.headers || { "User-Agent": UA });
+  var data = await fetchCmsJson(src.base, src.headers || { "User-Agent": UA }, { ac: "videolist", wd: keyword });
   var list = (data && data.list) || [];
   var best = null, bestScore = 0, i;
   for (i = 0; i < list.length; i++) {
@@ -220,8 +221,7 @@ function parseLink(link) {
 
 // 按片名在指定采集站再查一次（返回带 vod_play_url 的条目）
 async function findVodByName(src, name, year) {
-  var url = src.base + (src.base.indexOf("?") >= 0 ? "&" : "?") + "ac=videolist&wd=" + encodeURIComponent(name);
-  var data = await fetchCms(url);
+  var data = await fetchCmsJson(src.base, { "User-Agent": UA }, { ac: "videolist", wd: name });
   var list = (data && data.list) || [];
   var best = null, bestScore = -1;
   for (var i = 0; i < list.length; i++) {
@@ -344,8 +344,7 @@ async function search(params) {
   var page = Math.max(1, Number(params.page || 1) || 1);
 
   var pending = SOURCES.map(function (src, idx) {
-    var url = src.base + (src.base.indexOf("?") >= 0 ? "&" : "?") + "ac=videolist&wd=" + encodeURIComponent(keyword) + "&pg=" + page;
-    return fetchCms(url).catch(function () { return null; }).then(function (data) {
+    return fetchCmsJson(src.base, { "User-Agent": UA }, { ac: "videolist", wd: keyword, pg: String(page) }).catch(function () { return null; }).then(function (data) {
       var list = (data && data.list) || [];
       var out = [];
       for (var i = 0; i < list.length; i++) {
