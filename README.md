@@ -34,7 +34,7 @@ Rex 原生就会聚合多个资源模块，和 Emby 服并列显示，不用改�
 Forward（Rex 的前身）的模块规范是 `WidgetMetadata` 全局对象 + 顶层处理函数。安装方式：在 Forward 的「设置 → 模块」里输入下面的 JS 地址添加（实测可用）。Forward 里的 `.fwd` 是首页配置，不是模块订阅清单，用来导模块会报「模块信息校验失败」。
 
 - 直接加 JS 模块地址：
-  `https://cdn.jsdelivr.net/gh/RiverFlowsInUUU/rex-maccms@de45207/maccms-forward.js`
+  `https://cdn.jsdelivr.net/gh/RiverFlowsInUUU/rex-maccms@ed05df1/maccms-forward.js`
 
 装上后在 Forward 里打开影片详情页，在「影视资源」里选这个模块即可看到线路。
 
