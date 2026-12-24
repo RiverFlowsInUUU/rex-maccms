@@ -1,18 +1,14 @@
 # rex-maccms
 
-给 [Rex 播放器](https://rexnow.tv) 用的**苹果 CMS 采集站聚合资源模块**。
+**苹果 CMS 采集站聚合资源模块** —— 同一套逻辑，两个壳：
 
-装上之后，Rex 首页（rextmdb）点开任意电影 / 剧集，详情页的「影视资源」一栏里会多出
-「巨量 · xxx」「暴风 · xxx」这样的线路。Rex 原生就会聚合多个资源模块，和 Emby 服并列显示，
-不用改首页、也不用自己建服务器。
+| 播放器 | 模块文件 | 订阅 / 导入 |
+|---|---|---|
+| [Rex 播放器](https://rexnow.tv) | `maccms.js` | 粘贴 JS 或「从链接导入」 |
+| Forward（Rex 前身） | `maccms-forward.js` | 直接加 JS 链接，或加 `maccms.fwd` 订阅 |
 
-## 怎么装
-
-1. 打开 https://modules.rexnow.app ，**把 `maccms.js` 的内容整个粘贴进去**。
-2. 左边选 `影视资源` 入口，参数随便填一个片名（比如 `流浪地球2`）运行，看「返回数据」有没有线路。
-3. 没问题的话，把这份源码导进 Rex App（或先加密再导）即可。
-
-> 也可以用模块测试页的「从链接导入」直接拉这个仓库的 raw 文件。
+装上之后，在影片详情页的「影视资源」一栏里会多出「巨量 · xxx」「暴风 · xxx」这样的线路。
+Rex 原生就会聚合多个资源模块，和 Emby 服并列显示，不用改首页、也不用自己建服务器。
 
 ## 它做什么
 
@@ -25,20 +21,46 @@
   短剧、听书、有声、小说、音乐、直播、福利、伦理、写真 之类就直接跳过。
 - 返回的线路带 `customHeaders`（UA / 部分站带 Referer），解决部分站 403。
 
-## 参数
+## 给 Rex 装
 
-Rex 的 stream 模块会被传入这些上下文（全部是字符串）：
+1. 打开 https://modules.rexnow.app ，**把 `maccms.js` 的内容整个粘贴进去**；
+   或者用「从链接导入」直接拉 raw：
+   `https://raw.githubusercontent.com/RiverFlowsInUUU/rex-maccms/main/maccms.js`
+2. 左边选 `影视资源` 入口，参数随便填一个片名（比如 `流浪地球2`）运行，看「返回数据」有没有线路。
+3. 没问题的话，把这份源码导进 Rex App（或先加密再导）即可。
+
+## 给 Forward 装
+
+Forward（Rex 的前身）的模块规范是 `WidgetMetadata` 全局对象 + 顶层处理函数，订阅清单是 `.fwd` JSON。
+
+- 直接加 JS 模块地址：
+  `https://raw.githubusercontent.com/RiverFlowsInUUU/rex-maccms/main/maccms-forward.js`
+- 或者加订阅清单（`.fwd`）：
+  `https://raw.githubusercontent.com/RiverFlowsInUUU/rex-maccms/main/maccms.fwd`
+
+装上后在 Forward 里打开影片详情页，在「影视资源」里选这个模块即可看到线路。
+
+### Forward 版和 Rex 版的差别（只有壳）
+
+- 入口一致：`modules[]` 里 `id` / `functionName` 都是 `loadResource`，`type: "stream"`，`cacheDuration: 0`。
+- 网络层：Forward 版按规范用 `Widget.http.get(url, { headers, timeout: 10000 })`（超时单位毫秒）；
+  Rex 版用的是 `Widget.http.request({ method: "GET", timeout: 10 })`。
+- 模块 id：Forward 版 `com.riverflows.forward.maccms`，Rex 版 `com.riverflows.rex.maccms`。
+- 找不到片时：Forward 版返回空数组 `[]`；Rex 版抛 `Error`。
+- 其余（`SOURCES`、片名匹配、季/集选择、类目过滤、`customHeaders`、`playerType: "system"`）两边完全一致。
+
+### 参数（Forward 的 stream 模块会自动带上）
 
 | 参数 | 用途 |
 |---|---|
-| `seriesName` | 片名（电影就是片名），用它去搜 |
-| `type` | `movie` / `tv` |
+| `seriesName` | 片名（电影就是片名），用它去搜；缺省回退 `title` / `name` / 去掉集号的 `episodeName` |
+| `type` | `tv` / `movie` |
 | `season` / `episode` | 剧集用来挑季、集号 |
-| `tmdbId` 等 | 没有用到 |
+| `tmdbId` / `imdbId` / `id` | 没有用到 |
 
 ## 数据源
 
-22 个采集站（2026-12-24 实测可用），见 `maccms.js` 顶部的 `SOURCES`：
+22 个采集站（2026-12-24 实测可用），两版共用的源在模块文件顶部的 `SOURCES`：
 
 ```
 巨量 api.juliang.live                暴风 app.bfzyapi.com            非凡 api.ffzyapi.com
@@ -47,7 +69,7 @@ Rex 的 stream 模块会被传入这些上下文（全部是字符串）：
 极速 jszyapi.com                     红牛 www.hongniuzy2.com          速播 subocaiji.com
 虎牙 www.huyaapi.com                 量子 cj.lziapi.com               大峥 cdn.dzzyapi.com
 如意 cj.rycjapi.com                  百度 api.apibdzy.com             360  360zy.com
-乐丹 lovedan.net                     风启 fqzy.me                    麦田 www.mdzyapi.com
+乐丹 lovedan.net                     风启 fqzy.me                     麦田 www.mdzyapi.com
 爱看 ikunzyapi.com
 ```
 
@@ -61,16 +83,23 @@ Rex 的 stream 模块会被传入这些上下文（全部是字符串）：
 - 采集站是公开站点，跑路、换域名、限速是常态；失效的源会被跳过，不影响其它源。
 - 采集站的片库以主流影视为主，冷门片 / 无源片可能搜不到，这是 PC 端采集站的常态。
 - 同一片库有很多换域名的镜像，源清单没必要堆太多；按片库聚类后独立片库大约 25 家。
-- 采集站接口没在 router / 本地缓存，全靠 Rex 模块发异步请求；单次 22 个并发请求，超时 10s。
+- 采集站接口没在 router / 本地缓存，全靠模块发异步请求；单次 22 个并发请求，超时 10s。
 
 ## 开发 / 自测
 
-用的是 [Rex 模块 skill](https://modules.rexnow.app/skill/) 里的测试脚本：
+Rex 版用的是 [Rex 模块 skill](https://modules.rexnow.app/skill/) 里的测试脚本：
 
 ```bash
 node validate.mjs maccms.js
 node run-module.mjs maccms.js loadResource --mode live \
   --params '{"type":"tv","seriesName":"庆余年","season":"2","episode":"3"}'
+```
+
+Forward 版在 Node 里用 VM 加载、模拟 `Widget.http.get` 走真实网络（按 Forward 规范校验元数据 + 实际 `loadResource` 调用）：
+
+```bash
+node --check maccms-forward.js
+node test/forward-validate.mjs
 ```
 
 ## 许可

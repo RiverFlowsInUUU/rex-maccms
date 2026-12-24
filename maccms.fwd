@@ -1,0 +1,16 @@
+{
+  "title": "影视采集站聚合（Forward）",
+  "description": "苹果CMS v10 采集站聚合播放资源；装在 Forward 里给影片详情的「影视资源」用",
+  "icon": "https://assets.vvebo.vip/scripts/icon.png",
+  "widgets": [
+    {
+      "id": "com.riverflows.forward.maccms",
+      "title": "影视采集站 · 直连",
+      "description": "用苹果CMS采集站接口给影片详情页提供播放资源；安装后在影片详情的「影视资源」里出现",
+      "requiredVersion": "0.0.1",
+      "version": "1.2.0",
+      "author": "RiverFlowsInUUU",
+      "url": "https://raw.githubusercontent.com/RiverFlowsInUUU/rex-maccms/main/maccms-forward.js"
+    }
+  ]
+}
