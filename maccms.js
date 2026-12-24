@@ -1,7 +1,7 @@
 var WidgetMetadata = {
   id: "com.riverflows.rex.maccms",
   title: "影视采集站 · 直连",
-  version: "1.3.0",
+  version: "1.3.1",
   requiredVersion: "0.0.1",
   description: "用苹果CMS采集站接口给影片详情页提供播放资源；安装后在 TMDB 影片详情的「影视资源」里出现",
   author: "RiverFlowsInUUU",
@@ -196,8 +196,58 @@ async function findInSource(src, keyword, want, type, episode, season) {
   return out;
 }
 
+
+// 把一条 采集站 line+episode 做成资源对象
+function buildResource(src, line, ep, vodName) {
+  var from = String(line.from || "");
+  var isM = from.indexOf("m3u8") >= 0;
+  return {
+    name: (src.name || "采集站") + " · " + from,
+    url: ep.url,
+    description: (vodName ? vodName + " · " : "") + (ep.label || ""),
+    playerType: "system",
+    customHeaders: isM ? { "User-Agent": UA } : { "User-Agent": UA, Referer: src.base.replace(/\/api\.php.*$/, "/") }
+  };
+}
+
+// 用 maccms:<srcIdx>:<vodId>[:<lineIdx>:<epIdx>] 这样的 link 直接解析资源
+async function resourcesFromLink(link, episode, type) {
+  var lm = /^maccms:(\d+):(\d+)(?::(\d+):(\d+))?$/.exec(String(link || ""));
+  if (!lm) return null;
+  var src = SOURCES[Number(lm[1])];
+  if (!src) return null;
+  var url = src.base + (src.base.indexOf("?") >= 0 ? "&" : "?") + "ac=detail&ids=" + encodeURIComponent(lm[2]);
+  var data = await fetchCms(url);
+  var vod = ((data && data.list) || [])[0];
+  if (!vod) return [];
+  var lines = parsePlayLines(vod);
+  var m3u8Lines = lines.filter(function (l) {
+    return l.episodes.some(function (e) { return /\.m3u8/i.test(e.url); });
+  });
+  if (m3u8Lines.length) lines = m3u8Lines;
+
+  var out = [];
+  var onlyLi = lm[3] !== undefined ? Number(lm[3]) : -1;
+  var onlyEi = lm[4] !== undefined ? Number(lm[4]) : -1;
+  for (var li = 0; li < lines.length; li++) {
+    if (onlyLi >= 0 && li !== onlyLi) continue;
+    var eps = lines[li].episodes;
+    if (onlyEi >= 0) {
+      if (eps[onlyEi]) out.push(buildResource(src, lines[li], eps[onlyEi], vod.vod_name));
+    } else {
+      var ep = pickEpisode(lines[li], episode || 0, type === "movie");
+      if (ep) out.push(buildResource(src, lines[li], ep, vod.vod_name));
+    }
+  }
+  return out;
+}
+
 async function loadResource(params) {
   params = params || {};
+  // Forward / Rex 从我们自己的搜索结果点进来时，会带 maccms:<src>:<vod>[:<line>:<ep>] 的 link
+  var linkRes = await resourcesFromLink(params.link, Number(params.episode || 0) || 0, String(params.type || "movie")).catch(function () { return null; });
+  if (linkRes && linkRes.length) return linkRes;
+
   var name = String(params.seriesName || "").trim();
   var season = Number(params.season || 0);
   var episode = Number(params.episode || 0);
