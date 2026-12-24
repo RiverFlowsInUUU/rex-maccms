@@ -3,10 +3,10 @@
  * 区别只在网络层：Forward 规范是 Widget.http.get(url, { headers, timeout: 毫秒 })，
  * 模块入口是 modules 里 id/functionName 都为 loadResource、type 为 stream 的模块。
  */
-var WidgetMetadata = {
+WidgetMetadata = {
   id: "com.riverflows.forward.maccms",
   title: "影视采集站 · 直连",
-  version: "1.2.0",
+  version: "1.2.1",
   requiredVersion: "0.0.1",
   description: "用苹果CMS采集站接口给影片详情页提供播放资源；安装后在影片详情的「影视资源」里出现",
   author: "RiverFlowsInUUU",
