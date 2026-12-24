@@ -5,7 +5,7 @@
 | 播放器 | 模块文件 | 订阅 / 导入 |
 |---|---|---|
 | [Rex 播放器](https://rexnow.tv) | `maccms.js` | 粘贴 JS 或「从链接导入」 |
-| Forward（Rex 前身） | `maccms-forward.js` | 直接加 JS 链接，或加 `maccms.fwd` 订阅 |
+| Forward（Rex 前身） | `maccms-forward.js` | 在「设置 → 模块」里直接加 JS 链接（实测通过；别用 .fwd） |
 
 装上之后，在影片详情页的「影视资源」一栏里会多出「巨量 · xxx」「暴风 · xxx」这样的线路。
 Rex 原生就会聚合多个资源模块，和 Emby 服并列显示，不用改首页、也不用自己建服务器。
@@ -31,10 +31,10 @@ Rex 原生就会聚合多个资源模块，和 Emby 服并列显示，不用改�
 
 ## 给 Forward 装
 
-Forward（Rex 的前身）的模块规范是 `WidgetMetadata` 全局对象 + 顶层处理函数，订阅清单是 `.fwd` JSON。
+Forward（Rex 的前身）的模块规范是 `WidgetMetadata` 全局对象 + 顶层处理函数。安装方式：在 Forward 的「设置 → 模块」里输入下面的 JS 地址添加（实测可用）。Forward 里的 `.fwd` 是首页配置，不是模块订阅清单，用来导模块会报「模块信息校验失败」。
 
 - 直接加 JS 模块地址：
-  `https://raw.githubusercontent.com/RiverFlowsInUUU/rex-maccms/main/maccms-forward.js`
+  `https://cdn.jsdelivr.net/gh/RiverFlowsInUUU/rex-maccms@0dfae23/maccms-forward.js`
 - 或者加订阅清单（`.fwd`）：
   `https://raw.githubusercontent.com/RiverFlowsInUUU/rex-maccms/main/maccms.fwd`
 
