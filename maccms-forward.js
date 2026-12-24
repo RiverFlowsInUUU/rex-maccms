@@ -6,7 +6,7 @@
 WidgetMetadata = {
   id: "com.riverflows.forward.maccms",
   title: "影视采集站 · 直连",
-  version: "1.3.5",
+  version: "1.3.6",
   requiredVersion: "0.0.1",
   description: "用苹果CMS采集站接口给影片详情页提供播放资源；安装后在影片详情的「影视资源」里出现",
   author: "RiverFlowsInUUU",
@@ -167,7 +167,7 @@ function sourceFor(base) {
 async function fetchCmsJson(url, headers, params) {
   var opts = {
     headers: headers || { "User-Agent": UA },
-    timeout: 10000
+    timeout: 6000
   };
   if (params) opts.params = params; // Forward 的 Widget.http.get 自己会做 URL 编码；手动 encode 会被编两次 → 中文搜不到
   var r = await Widget.http.get(url, opts);
@@ -315,18 +315,32 @@ async function loadResource(params) {
   var keywords = [name];
   if (type === "tv" && season > 1) keywords.unshift(name + " 第" + season + "季");
 
+  // 先查 7 个快源；凑够 6 条就先返回（不等慢源），不够再把剩下 15 个补上
+  var FAST_IDX = [0, 1, 2, 5, 7, 8, 9];
+  var REST_IDX = [];
+  for (var ri = 0; ri < SOURCES.length; ri++) if (FAST_IDX.indexOf(ri) < 0) REST_IDX.push(ri);
   var results = [];
   for (var ki = 0; ki < keywords.length; ki++) {
     var kw = keywords[ki];
-    var promised = SOURCES.map(function (src) {
-      var s = sourceFor(src.base);
-      s.name = src.name;
-      return findInSource(s, kw, name, type, episode, season).catch(function () { return []; });
-    });
-    var settled = await Promise.all(promised);
-    for (var i = 0; i < settled.length; i++) {
-      var arr = settled[i] || [];
-      for (var j = 0; j < arr.length; j++) results.push(arr[j]);
+    var runIdx = function (idxList) {
+      return Promise.all(idxList.map(function (idx) {
+        var src = SOURCES[idx];
+        var s = sourceFor(src.base);
+        s.name = src.name;
+        return findInSource(s, kw, name, type, episode, season).catch(function () { return []; });
+      }));
+    };
+    var wave = await runIdx(FAST_IDX);
+    for (var i = 0; i < wave.length; i++) {
+      var arr1 = wave[i] || [];
+      for (var j = 0; j < arr1.length; j++) results.push(arr1[j]);
+    }
+    if (results.length < 6) {
+      var wave2 = await runIdx(REST_IDX);
+      for (var i2 = 0; i2 < wave2.length; i2++) {
+        var arr2 = wave2[i2] || [];
+        for (var j2 = 0; j2 < arr2.length; j2++) results.push(arr2[j2]);
+      }
     }
     if (results.length) break;
   }
