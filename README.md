@@ -1,4 +1,4 @@
-# rex-yingxia-cms
+# rex-maccms
 
 给 [Rex 播放器](https://rexnow.tv) 用的**苹果 CMS 采集站聚合资源模块**。
 
@@ -8,15 +8,15 @@
 
 ## 怎么装
 
-1. 打开 https://modules.rexnow.app ，**把 `yingxia-cms.js` 的内容整个粘贴进去**。
-2. 左边选 `映匣资源` 入口，参数随便填一个片名（比如 `流浪地球2`）运行，看「返回数据」有没有线路。
+1. 打开 https://modules.rexnow.app ，**把 `maccms.js` 的内容整个粘贴进去**。
+2. 左边选 `影视资源` 入口，参数随便填一个片名（比如 `流浪地球2`）运行，看「返回数据」有没有线路。
 3. 没问题的话，把这份源码导进 Rex App（或先加密再导）即可。
 
 > 也可以用模块测试页的「从链接导入」直接拉这个仓库的 raw 文件。
 
 ## 它做什么
 
-- 名字叫「映匣」，但源不是映匣那 502 个 TVBox JS/Python 爬虫，而是**一批
+- 源不是映匣那 502 个 TVBox JS/Python 爬虫，而是**一批
   苹果 CMS v10 采集站 API**（`api.php/provide/vod?ac=videolist&wd=片名`）。
   那些爬虫要在 TVBox/映匣的 JS/Python 宿主里才跑得起来，Rex 单文件 JS 模块带不动。
 - 并发查询下面 22 个实测能用的采集站接口，按片名归一化做**精确匹配**，
@@ -38,7 +38,7 @@ Rex 的 stream 模块会被传入这些上下文（全部是字符串）：
 
 ## 数据源
 
-22 个采集站（2026-12-24 实测可用），见 `yingxia-cms.js` 顶部的 `SOURCES`：
+22 个采集站（2026-12-24 实测可用），见 `maccms.js` 顶部的 `SOURCES`：
 
 ```
 巨量 api.juliang.live                暴风 app.bfzyapi.com            非凡 api.ffzyapi.com
@@ -68,8 +68,8 @@ Rex 的 stream 模块会被传入这些上下文（全部是字符串）：
 用的是 [Rex 模块 skill](https://modules.rexnow.app/skill/) 里的测试脚本：
 
 ```bash
-node validate.mjs yingxia-cms.js
-node run-module.mjs yingxia-cms.js loadResource --mode live \
+node validate.mjs maccms.js
+node run-module.mjs maccms.js loadResource --mode live \
   --params '{"type":"tv","seriesName":"庆余年","season":"2","episode":"3"}'
 ```
 

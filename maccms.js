@@ -1,14 +1,14 @@
 var WidgetMetadata = {
-  id: "com.riverflows.yingxia.cms",
-  title: "映匣资源 · 采集站直连",
-  version: "1.1.0",
+  id: "com.riverflows.rex.maccms",
+  title: "影视采集站 · 直连",
+  version: "1.2.0",
   requiredVersion: "0.0.1",
   description: "用苹果CMS采集站接口给影片详情页提供播放资源；安装后在 TMDB 影片详情的「影视资源」里出现",
   author: "RiverFlowsInUUU",
   modules: [
     {
       id: "loadResource",
-      title: "映匣资源",
+      title: "影视资源",
       functionName: "loadResource",
       type: "stream"
     }
