@@ -1,10 +1,10 @@
-/* 调试 1.6.0：对比 并发4 / 串行(间隔) 时 22 个源有多少能返回 list */
+/* 调试 1.6.1：并发 4（不用 setTimeout）扫描 22 个采集站，看命中数 */
 WidgetMetadata = {
   id: "com.riverflows.forward.debug",
-  title: "调试：低并发扫描",
-  version: "1.6.0",
+  title: "调试：并发4扫描",
+  version: "1.6.1",
   requiredVersion: "0.0.1",
-  description: "调试模块：并发4 vs 串行依次查 22 个采集站，看返回 list 的源数",
+  description: "调试模块：并发4 依次查 22 个采集站，看返回 list 的源数",
   author: "RiverFlowsInUUU",
   site: "https://github.com/RiverFlowsInUUU/rex-maccms",
   modules: [
@@ -43,43 +43,36 @@ async function one(src, kw) {
   try {
     var r = await Widget.http.get(src.base, { headers: { "User-Agent": UA2 }, timeout: 8000, params: { ac: "videolist", wd: kw } });
     var d = r && r.data;
-    if (d && typeof d === "object") return { n: (d.list || []).length, total: d.total };
-    return { n: 0, total: -1 };
-  } catch (e) { return { n: -1, total: -1 }; }
+    if (d && typeof d === "object") return { n: (d.list || []).length };
+    return { n: 0 };
+  } catch (e) { return { n: -1 }; }
 }
 
-function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+async function scan(pool, kw) {
+  var res = new Array(SOURCES.length);
+  var idx = 0;
+  var worker = async function () {
+    while (idx < SOURCES.length) {
+      var k = idx; idx = idx + 1;
+      res[k] = await one(SOURCES[k], kw);
+    }
+  };
+  var ws = [];
+  for (var w = 0; w < pool; w++) ws.push(worker());
+  await Promise.all(ws);
+  return res.map(function (x) { return x && x.n; });
+}
 
 async function loadResource(params) {
   var kw = String((params && params.seriesName) || "琅琊榜");
   var out = [];
-
-  // A: 并发4
   var t0 = Date.now();
-  var res4 = [];
-  var next = 0;
-  async function worker() {
-    while (next < SOURCES.length) {
-      var i = next++;
-      res4[i] = await one(SOURCES[i], kw);
-    }
-  }
-  await Promise.all([worker(), worker(), worker(), worker()]);
-  var hits4 = res4.filter(function (x) { return x.n > 0; }).length;
-  var errs4 = res4.filter(function (x) { return x.n < 0; }).length;
-  out.push({ name: "并发4: hits=" + hits4 + " errs=" + errs4 + " ms=" + (Date.now() - t0) + " | " + res4.map(function (x) { return x.n; }).join(","), description: "A", url: "https://example.com/dbg.m3u8?A", playerType: "system" });
-
-  // B: 串行（间隔 200ms），最多 8 个源控制耗时
+  var a = await scan(4, kw);
+  out.push({ name: "并发4: hits=" + a.filter(function (n) { return n > 0; }).length + " err=" + a.filter(function (n) { return n < 0; }).length + " ms=" + (Date.now() - t0), description: "A", url: "https://example.com/dbg.m3u8?A", playerType: "system" });
+  out.push({ name: "n: " + a.join(","), description: "B", url: "https://example.com/dbg.m3u8?B", playerType: "system" });
   var t1 = Date.now();
-  var arr = [];
-  for (var k = 0; k < 8; k++) {
-    arr.push((await one(SOURCES[k], kw)).n);
-    await sleep(200);
-  }
-  out.push({ name: "串行8: " + arr.join(",") + " ms=" + (Date.now() - t1), description: "B", url: "https://example.com/dbg.m3u8?B", playerType: "system" });
-
-  // C: 单源（巨量）再打一次
-  var c = await one(SOURCES[0], kw);
-  out.push({ name: "再测巨量: n=" + c.n + " total=" + c.total, description: "C", url: "https://example.com/dbg.m3u8?C", playerType: "system" });
+  var b = await scan(1, kw);
+  out.push({ name: "串行(并发1): hits=" + b.filter(function (n) { return n > 0; }).length + " ms=" + (Date.now() - t1), description: "C", url: "https://example.com/dbg.m3u8?C", playerType: "system" });
+  out.push({ name: "n: " + b.join(","), description: "D", url: "https://example.com/dbg.m3u8?D", playerType: "system" });
   return out;
 }
