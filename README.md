@@ -35,8 +35,6 @@ Forward（Rex 的前身）的模块规范是 `WidgetMetadata` 全局对象 + 顶
 
 - 直接加 JS 模块地址：
   `https://cdn.jsdelivr.net/gh/RiverFlowsInUUU/rex-maccms@0dfae23/maccms-forward.js`
-- 或者加订阅清单（`.fwd`）：
-  `https://raw.githubusercontent.com/RiverFlowsInUUU/rex-maccms/main/maccms.fwd`
 
 装上后在 Forward 里打开影片详情页，在「影视资源」里选这个模块即可看到线路。
 
