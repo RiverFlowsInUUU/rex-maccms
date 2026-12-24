@@ -19,7 +19,17 @@ const sandbox = {
       // Forward 规范 API：get(url, options) / post(url, body, options)
       async get(url, options = {}) {
         httpGetCalls++;
-        const r = await fetch(url, {
+        // 模拟 Forward 规范：options.params 由宿主拼到 URL 上（带 URL 编码）
+        let full = url;
+        if (options.params && typeof options.params === "object") {
+          const qs = new URLSearchParams();
+          for (const k of Object.keys(options.params)) {
+            if (options.params[k] !== undefined && options.params[k] !== null) qs.set(k, String(options.params[k]));
+          }
+          const q = qs.toString();
+          if (q) full = url + (url.indexOf("?") >= 0 ? "&" : "?") + q;
+        }
+        const r = await fetch(full, {
           method: "GET",
           headers: options.headers || {},
           signal: AbortSignal.timeout(options.timeout || 15000),
