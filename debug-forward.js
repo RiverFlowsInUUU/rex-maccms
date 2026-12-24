@@ -1,10 +1,10 @@
-/* 调试 1.5.0：模拟 loadResource 的并发查询，看 22 个源并发时 Forward 能成功几个 */
+/* 调试 1.6.0：对比 并发4 / 串行(间隔) 时 22 个源有多少能返回 list */
 WidgetMetadata = {
   id: "com.riverflows.forward.debug",
-  title: "调试：22 源并发",
-  version: "1.5.0",
+  title: "调试：低并发扫描",
+  version: "1.6.0",
   requiredVersion: "0.0.1",
-  description: "调试模块：并发查 22 个采集站，报告成功数/失败原因",
+  description: "调试模块：并发4 vs 串行依次查 22 个采集站，看返回 list 的源数",
   author: "RiverFlowsInUUU",
   site: "https://github.com/RiverFlowsInUUU/rex-maccms",
   modules: [
@@ -37,50 +37,49 @@ var SOURCES = [
   { name: "爱看", base: "https://ikunzyapi.com/api.php/provide/vod" }
 ];
 
-async function one(src, kw, useParams) {
+var UA2 = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
+
+async function one(src, kw) {
   try {
-    var r;
-    if (useParams) {
-      r = await Widget.http.get(src.base, { headers: { "User-Agent": "Mozilla/5.0" }, timeout: 10000, params: { ac: "videolist", wd: kw } });
-    } else {
-      r = await Widget.http.get(src.base + "?ac=videolist&wd=" + encodeURIComponent(kw), { headers: { "User-Agent": "Mozilla/5.0" }, timeout: 10000 });
-    }
+    var r = await Widget.http.get(src.base, { headers: { "User-Agent": UA2 }, timeout: 8000, params: { ac: "videolist", wd: kw } });
     var d = r && r.data;
-    var n = 0, msg = "";
-    if (typeof d === "string") { msg = "string len=" + d.length; }
-    else if (d && typeof d === "object") { n = (d.list || []).length; msg = "total=" + d.total + " list=" + n + " msg=" + d.msg; }
-    return { ok: true, n: n, msg: msg };
-  } catch (e) {
-    return { ok: false, n: -1, msg: String((e && e.message) || e).slice(0, 80) };
-  }
+    if (d && typeof d === "object") return { n: (d.list || []).length, total: d.total };
+    return { n: 0, total: -1 };
+  } catch (e) { return { n: -1, total: -1 }; }
 }
+
+function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 
 async function loadResource(params) {
   var kw = String((params && params.seriesName) || "琅琊榜");
   var out = [];
-  // A: 22 源并发（params）
+
+  // A: 并发4
   var t0 = Date.now();
-  var all = await Promise.all(SOURCES.map(function (s) { return one(s, kw, true); }));
-  var ok = all.filter(function (x) { return x.ok; }).length;
-  var hit = all.filter(function (x) { return x.n > 0; }).length;
-  var errs = all.filter(function (x) { return !x.ok; });
-  out.push({
-    name: "并发22(params): ok=" + ok + " 有list=" + hit + " ms=" + (Date.now() - t0) + (errs.length ? " | err: " + errs[0].msg : ""),
-    description: "A", url: "https://example.com/dbg.m3u8?A", playerType: "system"
-  });
-
-  // B: 串行 3 个源
-  var t1 = Date.now();
-  var seq = [];
-  for (var i = 0; i < 3 && i < SOURCES.length; i++) seq.push(await one(SOURCES[i], kw, true));
-  out.push({
-    name: "串行3: " + seq.map(function (x) { return (x.ok ? "" : "ERR ") + x.n; }).join(" / ") + " ms=" + (Date.now() - t1),
-    description: "B", url: "https://example.com/dbg.m3u8?B", playerType: "system"
-  });
-
-  // C: 失败源明细（最多 3 个）
-  for (var k = 0; k < Math.min(3, errs.length); k++) {
-    out.push({ name: "err" + k + ": " + errs[k].msg, description: "C", url: "https://example.com/dbg.m3u8?C" + k, playerType: "system" });
+  var res4 = [];
+  var next = 0;
+  async function worker() {
+    while (next < SOURCES.length) {
+      var i = next++;
+      res4[i] = await one(SOURCES[i], kw);
+    }
   }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  var hits4 = res4.filter(function (x) { return x.n > 0; }).length;
+  var errs4 = res4.filter(function (x) { return x.n < 0; }).length;
+  out.push({ name: "并发4: hits=" + hits4 + " errs=" + errs4 + " ms=" + (Date.now() - t0) + " | " + res4.map(function (x) { return x.n; }).join(","), description: "A", url: "https://example.com/dbg.m3u8?A", playerType: "system" });
+
+  // B: 串行（间隔 200ms），最多 8 个源控制耗时
+  var t1 = Date.now();
+  var arr = [];
+  for (var k = 0; k < 8; k++) {
+    arr.push((await one(SOURCES[k], kw)).n);
+    await sleep(200);
+  }
+  out.push({ name: "串行8: " + arr.join(",") + " ms=" + (Date.now() - t1), description: "B", url: "https://example.com/dbg.m3u8?B", playerType: "system" });
+
+  // C: 单源（巨量）再打一次
+  var c = await one(SOURCES[0], kw);
+  out.push({ name: "再测巨量: n=" + c.n + " total=" + c.total, description: "C", url: "https://example.com/dbg.m3u8?C", playerType: "system" });
   return out;
 }
