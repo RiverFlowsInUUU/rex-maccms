@@ -1,10 +1,10 @@
-/* 调试 1.13.0：把 Forward 发出去的中文 params 交给 httpbin 回显，看它到底编成了什么 */
+/* 调试 1.15.0：看 Forward 出网的 IP（origin）与浏览器是否一致 */
 WidgetMetadata = {
   id: "com.riverflows.forward.debug",
-  title: "调试：httpbin 回显",
-  version: "1.13.0",
+  title: "调试：出网 IP",
+  version: "1.15.0",
   requiredVersion: "0.0.1",
-  description: "调试模块：请求 httpbin.org/get 回显 Forward 实际发出的 URL 参数",
+  description: "调试模块：请求 httpbin 看 Forward 的出口 IP/地区",
   author: "RiverFlowsInUUU",
   site: "https://github.com/RiverFlowsInUUU/rex-maccms",
   modules: [
@@ -13,19 +13,22 @@ WidgetMetadata = {
 };
 
 async function loadResource(params) {
-  var kw = String((params && params.seriesName) || "琅琊榜");
   var out = [];
   try {
-    var r = await Widget.http.get("https://httpbin.org/get", { headers: { "User-Agent": "ForwardDebug/1" }, timeout: 10000, params: { ac: "videolist", wd: kw } });
+    var r = await Widget.http.get("https://httpbin.org/get", { timeout: 10000 });
     var d = r && r.data;
-    var url = d && d.url ? String(d.url) : "(no url)";
-    var args = d && d.args ? JSON.stringify(d.args) : "(no args)";
-    out.push({ name: "URL: " + url.slice(0, 220), description: "U", url: "https://example.com/z?1", playerType: "system" });
-    out.push({ name: "args: " + args.slice(0, 120), description: "A", url: "https://example.com/z?2", playerType: "system" });
-    var h = d && d.headers ? d.headers : {};
-    out.push({ name: "headers: " + JSON.stringify(h).slice(0, 200), description: "H", url: "https://example.com/z?3", playerType: "system" });
+    var origin = (d && d.origin) || "(none)";
+    out.push({ name: "Forward origin: " + String(origin).slice(0, 80), description: "O", url: "https://example.com/ip?o", playerType: "system" });
   } catch (e) {
-    out.push({ name: "ERR " + String((e && e.message) || e).slice(0, 160), description: "E", url: "https://example.com/z?e", playerType: "system" });
+    out.push({ name: "httpbin ERR " + String((e && e.message) || e).slice(0, 80), description: "E", url: "https://example.com/ip?e", playerType: "system" });
+  }
+  try {
+    var r2 = await Widget.http.get("https://ipapi.co/json/", { timeout: 10000 });
+    var d2 = r2 && r2.data;
+    var c = d2 && d2.country_name ? (d2.country_name + "/" + d2.region + "/" + d2.city) : "(none)";
+    out.push({ name: "ipapi: " + String(c).slice(0, 80), description: "C", url: "https://example.com/ip?c", playerType: "system" });
+  } catch (e2) {
+    out.push({ name: "ipapi ERR " + String((e2 && e2.message) || e2).slice(0, 80), description: "E2", url: "https://example.com/ip?e2", playerType: "system" });
   }
   return out;
 }
